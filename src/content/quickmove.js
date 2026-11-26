@@ -320,11 +320,15 @@ var quickmove = (function() {
         }
       }
 
-      quickmove.shownFolders = allFolders.map(folder => ({
-        folder,
-        name: Quickmove.getFullName(folder.localizedName),
-        nameSegments: Quickmove.getAncestorNamesExceptRoot(folder).map(Quickmove.normalizeName),
-      }));
+      quickmove.shownFolders = allFolders.map(folder => {
+        const ancestors = Quickmove.getAncestorNamesExceptRoot(folder);
+        return {
+          folder,
+          name: Quickmove.getFullName(folder.localizedName),
+          nameSegments: ancestors.map(Quickmove.normalizeName),
+          isSpecialFolder: ancestors.some(segment => segment.startsWith("[")),
+        };
+      });
 
       recentFolders.sort(sorter);
     },
@@ -342,7 +346,7 @@ var quickmove = (function() {
           results.push({
             folder: entry.folder,
             name: entry.name,
-            rank: matchIndex,
+            rank: entry.isSpecialFolder ? -1 : matchIndex,
           });
         }
       }
