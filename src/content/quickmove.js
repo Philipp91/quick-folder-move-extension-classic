@@ -10,7 +10,6 @@
 var quickmove = (function() {
   const ADDON_ID = "qfm-classic@betterbird.eu";
 
-  let { MultiSuffixTree } = ChromeUtils.importESModule("resource:///modules/gloda/SuffixTree.sys.mjs");
   let { ExtensionParent } = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
 
   let Quickmove = {
@@ -44,14 +43,26 @@ var quickmove = (function() {
 
     getFullName: function(aFolder) {
       let folder = aFolder;
-      let fullPath = [];
+      let fullPath = [folder.localizedName];
 
       while (folder && folder.parent) {
-        fullPath.unshift(folder.localizedName);
         folder = folder.parent;
+        fullPath.unshift(folder.localizedName);
       }
 
       return fullPath.join("/");
+    },
+
+    getAncestorNamesExceptRoot: function(aFolder) {
+      let folder = aFolder;
+      let result = [];
+
+      while (folder && folder.parent) {
+        result.unshift(folder.localizedName);
+        folder = folder.parent;
+      }
+
+      return result;
     },
 
     getPref: async function(name, defaultValue = null) {
@@ -75,6 +86,10 @@ var quickmove = (function() {
       Services.prefs.clearUserPref("extensions.quickmove.excludeArchives");
     },
 
+    normalizeName: function(name) {
+      return name.toLowerCase().replace(/[^\/\p{Letter}]/gu, '');
+    },
+
   };
 
   return {
@@ -84,8 +99,8 @@ var quickmove = (function() {
     /** An array of recent folders, to be shown when no search term is entered */
     recentFolders: [],
 
-    /** A gloda suffix tree to provide quick search access to the folders */
-    suffixTree: null,
+    /** A helper to provide quick search access to the folders */
+    shownFolders: null,
 
     /** True when something was typed but the search has not completed */
     dirty: false,
@@ -126,7 +141,6 @@ var quickmove = (function() {
           quickmove.updateFolders(
             quickmove.recentFolders,
             event.target,
-            event.target.firstChild.value,
             useDocument
           );
         }
@@ -150,9 +164,8 @@ var quickmove = (function() {
      *
      * @param folders     An array of folders to add
      * @param popup       The popup to add to
-     * @param targetValue The searched text
      */
-    updateFolders: async function(folders, popup, targetValue, useDocument) {
+    updateFolders: async function(folders, popup, useDocument) {
       let dupeMap = {};
       let serverMap = {};
       let fullPathMap = {};
@@ -228,14 +241,7 @@ var quickmove = (function() {
         node._folder = folder;
 
         node.setAttribute("class", "folderMenuItem menuitem-iconic");
-        if (lowerLabel == targetValue.toLowerCase()) {
-          // An exact match, put this at the top after the separator
-          let separator = popup.getElementsByClassName("quickmove-separator")[0];
-          popup.insertBefore(node, separator.nextSibling);
-        } else {
-          // Otherwise append to the end
-          popup.appendChild(node);
-        }
+        popup.appendChild(node);
       }
     },
 
@@ -243,6 +249,14 @@ var quickmove = (function() {
      * Prepare the recent folders and the suffix tree with all available folders.
      */
     prepareFolders: async function() {
+
+      let allFolders = [];
+      let recentFolders = (quickmove.recentFolders = []);
+      let oldestTime = 0;
+
+      let maxRecent = await Quickmove.getPref("maxRecentFolders", 15);
+      let excludeArchives = await Quickmove.getPref("excludeArchives", false);
+
       function sorter(a, b) {
         let atime = Number(a.getStringProperty("MRUTime")) || 0;
         let btime = Number(b.getStringProperty("MRUTime")) || 0;
@@ -255,19 +269,18 @@ var quickmove = (function() {
        * to iterate through any sub-sub-folders.
        *
        * @param aFolder  the folder to check
-       * @param excludeArchives  if Archives folder must be excluded
        */
-      function processFolder(aFolder, excludeArchives) {
+      function processFolder(aFolder) {
         if (excludeArchives && aFolder.isSpecialFolder(Ci.nsMsgFolderFlags.Archive, false)) {
           return;
         }
-        addIfRecent(aFolder);
-        allFolders.push(aFolder);
-        allNames.push(aFolder.localizedName.toLowerCase());
-
+        if (aFolder.canFileMessages) {
+          addIfRecent(aFolder);
+          allFolders.push(aFolder);
+        }
         if (aFolder.hasSubFolders) {
           for (let xFolder of aFolder.subFolders) {
-            processFolder(xFolder, excludeArchives);
+            processFolder(xFolder);
           }
         }
       }
@@ -297,23 +310,52 @@ var quickmove = (function() {
         recentFolders.push(aFolder);
       }
 
-      let allFolders = [];
-      let allNames = [];
-      let recentFolders = (quickmove.recentFolders = []);
-      let oldestTime = 0;
-
-      let maxRecent = await Quickmove.getPref("maxRecentFolders", 15);
-      let excludeArchives = await Quickmove.getPref("excludeArchives", false);
-
       for (let acct of MailServices.accounts.accounts) {
         if (acct.incomingServer) {
-          processFolder(acct.incomingServer.rootFolder, excludeArchives);
+          processFolder(acct.incomingServer.rootFolder);
         }
       }
 
-      quickmove.suffixTree = new MultiSuffixTree(allNames, allFolders);
+      quickmove.shownFolders = allFolders.map(folder => ({
+        folder,
+        name: Quickmove.getFullName(folder.localizedName),
+        nameSegments: Quickmove.getAncestorNamesExceptRoot(folder).map(Quickmove.normalizeName),
+      }));
 
       recentFolders.sort(sorter);
+    },
+
+    findMatches: function(query) {
+      const normalizedQuery = Quickmove.normalizeName(query);
+      const results = [];
+
+      for (const entry of this.shownFolders) {
+        const matchIndex = entry.nameSegments.findIndex(segment =>
+          segment.toLowerCase().startsWith(normalizedQuery)
+        );
+
+        if (matchIndex !== -1) {
+          results.push({
+            folder: entry.folder,
+            name: entry.name,
+            rank: matchIndex,
+          });
+        }
+      }
+
+      results.sort((a, b) => {
+        // Prefer matches in later segments.
+        if (a.rank !== b.rank) {
+          return b.rank - a.rank;
+        }
+
+        // Alphabetical order as secondary sort.
+        return a.name.localeCompare(b.name, undefined, {
+          sensitivity: "base",
+        });
+      });
+
+      return results.map(result => result.folder);
     },
 
     /**
@@ -324,12 +366,15 @@ var quickmove = (function() {
       let popup = textboxNode.parentNode;
       dump(`=== text |${textboxNode.value}|\n`);
       if (textboxNode.value.length) {
-        let folders = quickmove.suffixTree
-          .findMatches(textboxNode.value.toLowerCase())
-          .filter(x => x.canFileMessages);
+        let folders = quickmove.findMatches(textboxNode.value.toLowerCase());
         if (folders.length) {
-          quickmove.updateFolders(folders, popup, textboxNode.value, useDocument);
+          quickmove.updateFolders(folders, popup, useDocument);
         } else {
+          // Clear all items except the menuseparator and the search box
+          while (popup.lastChild.className != "quickmove-separator") {
+            popup.removeChild(popup.lastChild);
+          }
+          // Append no-results item.
           let node = document.createXULElement("menuitem");
           node.setAttribute("disabled", "true");
           node.style.textAlign = "center";
@@ -337,7 +382,7 @@ var quickmove = (function() {
           popup.appendChild(node);
         }
       } else {
-        quickmove.updateFolders(quickmove.recentFolders, popup, textboxNode.value, useDocument);
+        quickmove.updateFolders(quickmove.recentFolders, popup, useDocument);
       }
 
       // The search is done, reset the dirty count and call the search complete
