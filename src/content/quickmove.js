@@ -84,27 +84,6 @@ var quickmove = (function() {
       Services.prefs.clearUserPref("extensions.quickmove.excludeArchives");
     },
 
-    debounce: function(func, wait, immediate) {
-      // https://davidwalsh.name/javascript-debounce-function (MIT license from underscore)
-      // Some adaptions to be more ES6-like and satisfy eslint
-      let timeout;
-      return function(...args) {
-        let callNow = immediate && !timeout;
-        clearTimeout(timeout);
-
-        timeout = setTimeout(() => {
-          timeout = null;
-          if (!immediate) {
-            func.apply(this, args);
-          }
-        }, wait);
-
-        if (callNow) {
-          func.apply(this, args);
-        }
-      };
-      // End MIT license code
-    },
   };
 
   return {
@@ -345,7 +324,7 @@ var quickmove = (function() {
      * Perform a search. If no search term is entered, the recent folders are
      * shown, otherwise folders which match the search term are shown.
      */
-    search: function(textboxNode, useDocument) {
+    search: function(textboxNode, useDocument = false) {
       let popup = textboxNode.parentNode;
       Quickmove.clearItems(popup);
       dump(`=== text |${textboxNode.value}|\n`);
@@ -374,10 +353,6 @@ var quickmove = (function() {
         quickmove.searchCompleteFunc = null;
       }
     },
-
-    searchDelayed: Quickmove.debounce((textboxNode, useDocument = false) => {
-      quickmove.search(textboxNode, useDocument);
-    }, 500),
 
     executeCopy: function(folder) {
       quickmove.executeMove(folder, true);

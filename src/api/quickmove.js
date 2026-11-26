@@ -45,7 +45,7 @@ function initKeys(window, document) {
         <html:input class="quickmove-textbox"
                     onfocus="quickmove.focus(event)"
                     onkeypress="quickmove.keypress(event, quickmove.executeMove)"
-                    oninput="quickmove.searchDelayed(event.target, true); event.stopPropagation();"/>
+                    oninput="quickmove.search(event.target, true); event.stopPropagation();"/>
         <menuseparator class="quickmove-separator"/>
       </menupopup>
       <menupopup id="quickmove-goto-menupopup"
@@ -57,7 +57,7 @@ function initKeys(window, document) {
         <html:input class="quickmove-textbox"
                     onfocus="quickmove.focus(event)"
                     onkeypress="quickmove.keypress(event, quickmove.executeGoto)"
-                    oninput="quickmove.searchDelayed(event.target, true); event.stopPropagation();"/>
+                    oninput="quickmove.search(event.target, true); event.stopPropagation();"/>
         <menuseparator id="quickmove-goto-separator" class="quickmove-separator"/>
       </menupopup>
       <menupopup id="quickmove-copy-menupopup"
@@ -69,7 +69,7 @@ function initKeys(window, document) {
         <html:input class="quickmove-textbox"
                     onfocus="quickmove.focus(event)"
                     onkeypress="quickmove.keypress(event, quickmove.executeCopy)"
-                    oninput="quickmove.searchDelayed(event.target, true); event.stopPropagation();"/>
+                    oninput="quickmove.search(event.target, true); event.stopPropagation();"/>
         <menuseparator id="quickmove-copy-separator" class="quickmove-separator"/>
       </menupopup>
     `)
@@ -118,7 +118,7 @@ function initContextMenus(window, document, standAlone) {
       <html:input class="quickmove-textbox"
                   onfocus="top.quickmove.focus(event)"
                   onkeypress="top.quickmove.keypress(event, quickmove.executeMove)"
-                  oninput="top.quickmove.searchDelayed(event.target); event.stopPropagation();"/>
+                  oninput="top.quickmove.search(event.target); event.stopPropagation();"/>
       <menuseparator class="quickmove-separator"/>
     </menupopup>
   `);
@@ -140,7 +140,7 @@ function initContextMenus(window, document, standAlone) {
       <html:input class="quickmove-textbox"
                   onfocus="top.quickmove.focus(event)"
                   onkeypress="top.quickmove.keypress(event, quickmove.executeCopy)"
-                  oninput="top.quickmove.searchDelayed(event.target); event.stopPropagation();"/>
+                  oninput="top.quickmove.search(event.target); event.stopPropagation();"/>
       <menuseparator class="quickmove-separator"/>
     </menupopup>
   `);
@@ -168,7 +168,7 @@ function initFolderLocation(window, document) {
       <html:input class="quickmove-textbox"
                   onfocus="quickmove.focus(event)"
                   onkeypress="quickmove.keypress(event, quickmove.executeGoto)"
-                  oninput="quickmove.searchDelayed(event.target, true); event.stopPropagation();"/>
+                  oninput="quickmove.search(event.target, true); event.stopPropagation();"/>
       <menuseparator id="quickmove-location-separator" class="quickmove-separator"/>
     </menupopup>
   `);
