@@ -53,6 +53,10 @@ var quickmove = (function() {
       return fullPath.join("/");
     },
 
+    getDisplayName: function(aFolder) {
+      return Quickmove.getAncestorNamesExceptRoot(aFolder).join("/");
+    },
+
     getAncestorNamesExceptRoot: function(aFolder) {
       let folder = aFolder;
       let result = [];
@@ -175,7 +179,7 @@ var quickmove = (function() {
 
       // First create a map of pretty names to find possible duplicates.
       for (let folder of folders) {
-        let lowerName = folder.localizedName.toLowerCase();
+        let lowerName = Quickmove.getDisplayName(folder).toLowerCase();
         let serverLowerName = folder.server.prettyName.toLowerCase();
 
         if (!(lowerName in serverMap)) {
@@ -227,7 +231,7 @@ var quickmove = (function() {
         if (doNotCrop) {
           node.setAttribute("crop", "none");
         }
-        let label = folder.localizedName;
+        let label = Quickmove.getDisplayName(folder);
         let lowerLabel = label.toLowerCase();
 
         if (lowerLabel in fullPathMap || alwaysShowFullPath) {
