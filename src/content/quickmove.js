@@ -54,15 +54,6 @@ var quickmove = (function() {
       return fullPath.join("/");
     },
 
-    /**
-     * Clear all items except the menuseparator and the search box
-     */
-    clearItems: function(popup) {
-      while (popup.lastChild.className != "quickmove-separator") {
-        popup.removeChild(popup.lastChild);
-      }
-    },
-
     getPref: async function(name, defaultValue = null) {
       let storage = await this.getWXAPI("storage");
       let prefs = await storage.local.get({ [name]: defaultValue });
@@ -120,7 +111,6 @@ var quickmove = (function() {
       if (focusedElement && focusedElement.id) {
         quickmove.initiator = document.commandDispatcher.focusedElement;
       }
-      Quickmove.clearItems(event.target);
       quickmove.prepareFolders().then(() => {
         let initialText = "";
         if (typeof GetMessagePaneFrame != "undefined") {
@@ -133,7 +123,7 @@ var quickmove = (function() {
         if (initialText) {
           quickmove.search(event.target.firstChild, useDocument);
         } else {
-          quickmove.addFolders(
+          quickmove.updateFolders(
             quickmove.recentFolders,
             event.target,
             event.target.firstChild.value,
@@ -162,7 +152,7 @@ var quickmove = (function() {
      * @param popup       The popup to add to
      * @param targetValue The searched text
      */
-    addFolders: async function(folders, popup, targetValue, useDocument) {
+    updateFolders: async function(folders, popup, targetValue, useDocument) {
       let dupeMap = {};
       let serverMap = {};
       let fullPathMap = {};
@@ -197,8 +187,6 @@ var quickmove = (function() {
         dupeMap[lowerName]++;
       }
 
-      // Now add each folder, appending the server name if the folder name
-      // itself would appear more than once.
       let doc;
       if (useDocument) {
         doc = document;
@@ -213,6 +201,14 @@ var quickmove = (function() {
           doc = document;
         }
       }
+
+      // Clear all items except the menuseparator and the search box
+      while (popup.lastChild.className != "quickmove-separator") {
+        popup.removeChild(popup.lastChild);
+      }
+
+      // Now add each folder, appending the server name if the folder name
+      // itself would appear more than once.
       for (let folder of folders) {
         let node = doc.createXULElement("menuitem");
         if (doNotCrop) {
@@ -326,14 +322,13 @@ var quickmove = (function() {
      */
     search: function(textboxNode, useDocument = false) {
       let popup = textboxNode.parentNode;
-      Quickmove.clearItems(popup);
       dump(`=== text |${textboxNode.value}|\n`);
       if (textboxNode.value.length) {
         let folders = quickmove.suffixTree
           .findMatches(textboxNode.value.toLowerCase())
           .filter(x => x.canFileMessages);
         if (folders.length) {
-          quickmove.addFolders(folders, popup, textboxNode.value, useDocument);
+          quickmove.updateFolders(folders, popup, textboxNode.value, useDocument);
         } else {
           let node = document.createXULElement("menuitem");
           node.setAttribute("disabled", "true");
@@ -342,7 +337,7 @@ var quickmove = (function() {
           popup.appendChild(node);
         }
       } else {
-        quickmove.addFolders(quickmove.recentFolders, popup, textboxNode.value, useDocument);
+        quickmove.updateFolders(quickmove.recentFolders, popup, textboxNode.value, useDocument);
       }
 
       // The search is done, reset the dirty count and call the search complete
